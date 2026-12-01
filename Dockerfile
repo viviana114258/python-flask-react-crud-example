@@ -6,8 +6,10 @@ COPY Pipfile Pipfile.lock ./
 # instala las versiones exactas del Pipfile.lock en el Python del sistema
 RUN pipenv install --system --deploy
 COPY . .
-# Se indica el modulo (no la ruta del archivo): el __init__.py de la raiz confunde a Flask
-ENV FLASK_APP=app.http.api.endpoints \
+# El __init__.py vacio de la raiz del repo hace que Flask 1.0 busque "app.app.http..." (ModuleNotFoundError).
+# Se elimina solo dentro de la imagen para que el paquete sea "app.http.api.endpoints".
+RUN rm -f /app/__init__.py /app/__main__.py
+ENV FLASK_APP=/app/app/http/api/endpoints.py \
     PYTHONPATH=/app
 EXPOSE 4433
 CMD ["python", "-m", "flask", "run", "--host", "0.0.0.0", "--port", "4433"]
