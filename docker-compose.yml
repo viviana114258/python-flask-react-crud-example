@@ -1,10 +1,53 @@
-version: '3'
+name: kudos
+
 services:
   mongo:
-    image: mongo
-    restart: always
-    ports:
-     - "27017:27017"
+    image: mongo:6
+    container_name: kudos-mongo
+    restart: unless-stopped
     environment:
       MONGO_INITDB_ROOT_USERNAME: mongo_user
       MONGO_INITDB_ROOT_PASSWORD: mongo_secret
+    volumes:
+      - mongo_data:/data/db                        # persistencia de datos
+    networks:
+      - kudos-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "-u", "mongo_user", "-p", "mongo_secret", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: .
+    image: kudos-backend
+    container_name: kudos-backend
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy                 # espera a que MongoDB este listo
+    environment:
+      MONGO_URL: mongodb://mongo_user:mongo_secret@mongo:27017
+    ports:
+      - "4433:4433"                                # el frontend llama a http://localhost:4433
+    networks:
+      - kudos-net
+
+  frontend:
+    build: ./app/http/web/app
+    image: kudos-frontend
+    container_name: kudos-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3002:80"
+    networks:
+      - kudos-net
+
+networks:
+  kudos-net:
+    driver: bridge
+
+volumes:
+  mongo_data:

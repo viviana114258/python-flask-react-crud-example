@@ -1,0 +1,59 @@
+name: CI-CD Flask + React
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  # ---------------- 1. TEST ----------------
+  test:
+    runs-on: self-hosted
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      # El proyecto no trae pruebas: se instalan las dependencias exactas y se compila todo el código Python
+      - name: Verificar la API (pipenv + compileall)
+        run: |
+          docker run --rm -v "$PWD":/src:ro python:3.8-slim \
+            sh -c "cp -r /src/app /src/Pipfile /src/Pipfile.lock /tmp/ && cd /tmp && pip install -q pipenv==2023.12.1 && pipenv install --system --deploy && python -m compileall -q app && echo 'Codigo OK'"
+
+  # ---------------- 2. BUILD ----------------
+  build:
+    runs-on: self-hosted
+    needs: test
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Construir imágenes Docker
+        run: docker compose build
+
+  # ---------------- 3. DEPLOY ----------------
+  deploy:
+    runs-on: self-hosted
+    needs: build
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Levantar / actualizar contenedores
+        run: docker compose up -d --remove-orphans
+
+      - name: Verificar que la API responda
+        run: |
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:4433/kudos || true)
+            if [ "$code" != "000" ]; then echo "Backend OK (HTTP $code, la API exige token de Okta)"; exit 0; fi
+            echo "Esperando backend... ($i/30)"; sleep 5
+          done
+          docker compose logs backend | tail -50
+          exit 1
+
+      - name: Verificar el frontend
+        run: curl -sf http://localhost:3002 > /dev/null && echo "Frontend OK"
+
+      - name: Estado de los contenedores
+        if: always()
+        run: docker compose ps
