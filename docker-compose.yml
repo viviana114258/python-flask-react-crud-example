@@ -2,7 +2,7 @@ name: kudos
 
 services:
   mongo:
-    image: mongo:6
+    image: mongo:4.4                             # 4.4: no requiere AVX (mongo 5+ si)
     container_name: kudos-mongo
     restart: unless-stopped
     environment:
